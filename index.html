@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>J.A.R.V.I.S. // Neural Voice Interface</title>
+    <style>
+        :root {
+            --cyan: #00f3ff;
+            --cyan-dim: rgba(0, 243, 255, 0.25);
+            --cyan-glow: rgba(0, 243, 255, 0.6);
+            --amber: #ffb800;
+            --bg-dark: #03080e;
+            --panel-bg: rgba(6, 18, 30, 0.72);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            background-image: 
+                radial-gradient(circle at 50% 45%, rgba(0, 140, 180, 0.14) 0%, transparent 60%),
+                linear-gradient(rgba(0, 243, 255, 0.04) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 243, 255, 0.04) 1px, transparent 1px);
+            background-size: 100% 100%, 40px 40px, 40px 40px;
+            color: var(--cyan);
+            font-family: 'Segoe UI', 'Roboto', 'Consolas', 'Courier New', monospace;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        /* Subtle CRT scanline overlay */
+        body::after {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 0, 0, 0.15) 0px,
+                rgba(0, 0, 0, 0.15) 1px,
+                transparent 1px,
+                transparent 3px
+            );
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* Top HUD Bar */
+        .hud-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 18px 32px;
+            border-bottom: 1px solid var(--cyan-dim);
+            background: linear-gradient(180deg, rgba(0, 243, 255, 0.08) 0%, transparent 100%);
+            font-size: 0.85rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .sys-id {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-weight: 700;
+            text-shadow: 0 0 8px var(--cyan-glow);
+        }
+
+        .pulse-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--cyan);
+            box-shadow: 0 0 10px var(--cyan);
+            animation: blink 1.8s infinite ease-in-out;
+        }
+
+        .hud-metrics {
+            display: flex;
+            gap: 24px;
+            color: rgba(0, 243, 255, 0.8);
+            font-size: 0.78rem;
+        }
+
+        /* Main Center Stage */
+        .hud-stage {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            position: relative;
+        }
+
+        /* Corner Reticles */
+        .hud-frame {
+            position: relative;
+            width: 100%;
+            max-width: 760px;
+            padding: 40px 24px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: var(--panel-bg);
+            border: 1px solid rgba(0, 243, 255, 0.15);
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.8), inset 0 0 25px rgba(0, 243, 255, 0.05);
+        }
+
+        .hud-frame::before, .hud-frame::after {
+            content: "";
+            position: absolute;
+            width: 22px;
+            height: 22px;
+            border-color: var(--cyan);
+            border-style: solid;
+        }
+
+        .hud-frame::before {
+            top: -2px;
+            left: -2px;
+            border-width: 2px 0 0 2px;
+        }
+
+        .hud-frame::after {
+            bottom: -2px;
+            right: -2px;
+            border-width: 0 2px 2px 0;
+        }
+
+        /* Arc Reactor / AI Core */
+        .core-container {
+            position: relative;
+            width: 250px;
+            height: 250px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 28px;
+        }
+
+        .ring {
+            position: absolute;
+            border-radius: 50%;
+            border-style: solid;
+        }
+
+        .ring-outer {
+            width: 245px;
+            height: 245px;
+            border-width: 2px;
+            border-color: var(--cyan-dim) var(--cyan) var(--cyan-dim) var(--cyan);
+            animation: spin-cw 18s linear infinite;
+        }
+
+        .ring-dashed {
+            width: 212px;
+            height: 212px;
+            border-width: 3px;
+            border-style: dashed;
+            border-color: rgba(0, 243, 255, 0.55);
+            animation: spin-ccw 24s linear infinite;
+        }
+
+        .ring-inner {
+            width: 170px;
+            height: 170px;
+            border-width: 4px;
+            border-color: var(--cyan) transparent var(--cyan) transparent;
+            box-shadow: 0 0 18px var(--cyan-dim);
+            animation: spin-cw 9s linear infinite;
+        }
+
+        .ring-ticks {
+            width: 136px;
+            height: 136px;
+            border-width: 1px;
+            border-color: rgba(255, 184, 0, 0.55);
+            animation: spin-ccw 14s linear infinite;
+        }
+
+        .core-center {
+            width: 96px;
+            height: 96px;
+            border-radius: 50%;
+            background: radial-gradient(circle, #ffffff 0%, var(--cyan) 35%, rgba(0, 120, 160, 0.35) 75%, transparent 100%);
+            box-shadow: 0 0 35px var(--cyan-glow), 0 0 70px rgba(0, 243, 255, 0.35);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: core-pulse 3s ease-in-out infinite;
+        }
+
+        .core-label {
+            font-size: 0.68rem;
+            font-weight: 800;
+            letter-spacing: 2px;
+            color: #021019;
+            text-shadow: none;
+        }
+
+        /* Title & Diagnostics */
+        h1 {
+            font-size: 1.85rem;
+            letter-spacing: 6px;
+            font-weight: 700;
+            text-shadow: 0 0 12px var(--cyan-glow);
+            margin-bottom: 8px;
+            text-align: center;
+        }
+
+        .subtitle {
+            font-size: 0.85rem;
+            letter-spacing: 2.5px;
+            color: rgba(0, 243, 255, 0.75);
+            text-transform: uppercase;
+            margin-bottom: 26px;
+            text-align: center;
+        }
+
+        /* Equalizer Visualizer Bar */
+        .visualizer {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            height: 32px;
+            margin-bottom: 24px;
+        }
+
+        .bar {
+            width: 4px;
+            height: 10px;
+            background: var(--cyan);
+            box-shadow: 0 0 8px var(--cyan);
+            border-radius: 2px;
+            animation: eq 1.2s ease-in-out infinite;
+        }
+
+        .bar:nth-child(1) { animation-delay: 0.1s; }
+        .bar:nth-child(2) { animation-delay: 0.3s; }
+        .bar:nth-child(3) { animation-delay: 0.5s; }
+        .bar:nth-child(4) { animation-delay: 0.2s; }
+        .bar:nth-child(5) { animation-delay: 0.6s; }
+        .bar:nth-child(6) { animation-delay: 0.4s; }
+        .bar:nth-child(7) { animation-delay: 0.15s; }
+        .bar:nth-child(8) { animation-delay: 0.45s; }
+        .bar:nth-child(9) { animation-delay: 0.25s; }
+
+        /* Telemetry Readout Grid */
+        .telemetry-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 14px;
+            width: 100%;
+            margin-bottom: 22px;
+        }
+
+        .tele-box {
+            border: 1px solid var(--cyan-dim);
+            background: rgba(0, 243, 255, 0.03);
+            padding: 12px 14px;
+            text-align: left;
+        }
+
+        .tele-title {
+            font-size: 0.68rem;
+            color: rgba(0, 243, 255, 0.6);
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .tele-value {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #e0fcff;
+        }
+
+        .tele-value.amber {
+            color: var(--amber);
+            text-shadow: 0 0 6px rgba(255, 184, 0, 0.4);
+        }
+
+        /* Instruction Prompt */
+        .comms-prompt {
+            width: 100%;
+            border-left: 3px solid var(--cyan);
+            background: rgba(0, 243, 255, 0.06);
+            padding: 12px 16px;
+            font-size: 0.85rem;
+            line-height: 1.5;
+            color: #ccfaff;
+            letter-spacing: 0.5px;
+        }
+
+        .comms-prompt strong {
+            color: var(--cyan);
+        }
+
+        /* Footer */
+        .hud-footer {
+            padding: 14px 32px;
+            border-top: 1px solid var(--cyan-dim);
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.72rem;
+            letter-spacing: 1.5px;
+            color: rgba(0, 243, 255, 0.6);
+            text-transform: uppercase;
+        }
+
+        /* Animations */
+        @keyframes spin-cw {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        @keyframes spin-ccw {
+            from { transform: rotate(360deg); }
+            to { transform: rotate(0deg); }
+        }
+
+        @keyframes core-pulse {
+            0%, 100% { transform: scale(0.96); opacity: 0.9; }
+            50% { transform: scale(1.04); opacity: 1; }
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        @keyframes eq {
+            0%, 100% { height: 8px; }
+            50% { height: 28px; }
+        }
+
+        @media (max-width: 640px) {
+            .hud-header {
+                flex-direction: column;
+                gap: 8px;
+                padding: 14px;
+            }
+            .telemetry-grid {
+                grid-template-columns: 1fr;
+            }
+            h1 {
+                font-size: 1.35rem;
+                letter-spacing: 4px;
+            }
+            .core-container {
+                width: 200px;
+                height: 200px;
+            }
+            .ring-outer { width: 195px; height: 195px; }
+            .ring-dashed { width: 168px; height: 168px; }
+            .ring-inner { width: 135px; height: 135px; }
+            .ring-ticks { width: 108px; height: 108px; }
+            .core-center { width: 78px; height: 78px; }
+        }
+    </style>
+</head>
+<body>
+
+    <header class="hud-header">
+        <div class="sys-id">
+            <span class="pulse-dot"></span>
+            <span>J.A.R.V.I.S. // MARK VII INTERFACE</span>
+        </div>
+        <div class="hud-metrics">
+            <span>NET: ENCRYPTED</span>
+            <span id="hud-clock">00:00:00</span>
+        </div>
+    </header>
+
+    <main class="hud-stage">
+        <div class="hud-frame">
+            <div class="core-container">
+                <div class="ring ring-outer"></div>
+                <div class="ring ring-dashed"></div>
+                <div class="ring ring-inner"></div>
+                <div class="ring ring-ticks"></div>
+                <div class="core-center">
+                    <span class="core-label">ONLINE</span>
+                </div>
+            </div>
+
+            <h1>J.A.R.V.I.S.</h1>
+            <div class="subtitle">Just A Rather Very Intelligent System</div>
+
+            <div class="visualizer" aria-hidden="true">
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+            </div>
+
+            <div class="telemetry-grid">
+                <div class="tele-box">
+                    <div class="tele-title">Audio Link</div>
+                    <div class="tele-value">VOICE CHANNEL READY</div>
+                </div>
+                <div class="tele-box">
+                    <div class="tele-title">Core Protocol</div>
+                    <div class="tele-value amber">STANDBY FOR INPUT</div>
+                </div>
+                <div class="tele-box">
+                    <div class="tele-title">Neural Node</div>
+                    <div class="tele-value">AGENT-9601 ACTIVE</div>
+                </div>
+            </div>
+
+            <div class="comms-prompt">
+                <strong>COMMS UPLINK READY:</strong> Click the voice transceiver widget in the <strong>bottom-right corner</strong> and grant microphone access to initiate live voice communications.
+            </div>
+        </div>
+    </main>
+
+    <footer class="hud-footer">
+        <span>STARK INDUSTRIES // TACTICAL HUD</span>
+        <span>STATUS: NOMINAL</span>
+    </footer>
+
+    <!-- ElevenLabs Convai Widget -->
+    <elevenlabs-convai agent-id="agent_9601ma0vnpt5e76v8d6dcgca50ca"></elevenlabs-convai>
+    <script src="https://elevenlabs.io/convai-widget/index.js" async type="text/javascript"></script>
+
+    <script>
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('hud-clock').textContent = now.toTimeString().split(' ')[0];
+        }
+        updateClock();
+        setInterval(updateClock, 1000);
+    </script>
+
+</body>
+</html>
